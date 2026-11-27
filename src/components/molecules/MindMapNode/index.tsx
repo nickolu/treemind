@@ -80,13 +80,11 @@ const keepFocus = (event: MouseEvent) => event.preventDefault();
 function ToolbarButton({
   title,
   onClick,
-  onPointerDown,
   children,
   disabled,
 }: {
   title: string;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
-  onPointerDown?: () => void;
   children: ReactNode;
   disabled?: boolean;
 }) {
@@ -98,7 +96,6 @@ function ToolbarButton({
           tabIndex={-1}
           disabled={disabled}
           onMouseDown={keepFocus}
-          onPointerDown={onPointerDown}
           onClick={(event) => {
             event.stopPropagation();
             onClick(event);
@@ -122,8 +119,7 @@ function MindMapNodeView({
   // Text typed before picking a shape, carried over if the editor remounts.
   const draftRef = useRef('');
   const blurGuard = useRef(false);
-  // Whether the shape button's click arrived after its pointerdown.
-  const shapeClicked = useRef(false);
+  const nodeRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<string>();
   if (!data.isEditing && draft !== undefined) {
     // Editing ended: don't leak the draft into the next edit session.
@@ -138,6 +134,20 @@ function MindMapNodeView({
   // Classes and containers have their own look; otherwise the shape applies.
   const shape = !uml && !data.container ? data.shape : undefined;
   const figure = shape && FIGURE_SHAPES.has(shape);
+
+  // The picker holds focus while open, so the editor's blur guard stays set
+  // until it closes, then focus goes back to the editor.
+  const closeShapePicker = () => {
+    blurGuard.current = false;
+    setShapeAnchor(null);
+    // Deferred: picking a shape remounts the editor, and the popover restores
+    // focus as it closes. Look the editor up after both have happened.
+    requestAnimationFrame(() =>
+      nodeRef.current
+        ?.querySelector<HTMLElement>('.mm-node__editor')
+        ?.focus({preventScroll: true}),
+    );
+  };
 
   const className = [
     'mm-node',
@@ -178,6 +188,7 @@ function MindMapNodeView({
 
   return (
     <div
+      ref={nodeRef}
       className={className}
       style={{'--branch': data.color} as CSSProperties}
     >
@@ -353,26 +364,9 @@ function MindMapNodeView({
         <div className="mm-toolbar nodrag nopan">
           <ToolbarButton
             title="Choose a shape…"
-            onPointerDown={() => {
-              // Backstop in case the editor still blurs on press (the click
-              // comes too late to guard it). If no click follows, e.g. the
-              // pointer is released elsewhere, drop the guard again so a later
-              // click-away still commits or discards the node.
-              blurGuard.current = true;
-              shapeClicked.current = false;
-              window.addEventListener(
-                'pointerup',
-                () =>
-                  setTimeout(() => {
-                    if (!shapeClicked.current) blurGuard.current = false;
-                  }, 0),
-                {once: true},
-              );
-            }}
             onClick={(event) => {
               // The popover takes focus; don't let that discard the new node.
               blurGuard.current = true;
-              shapeClicked.current = true;
               setShapeAnchor(event.currentTarget);
             }}
           >
@@ -387,9 +381,9 @@ function MindMapNodeView({
           // Changing shape remounts the editor; keep what was typed.
           if (isFresh && draftRef.current) setDraft(draftRef.current);
           actions.setShape(id, choice);
-          setShapeAnchor(null);
+          closeShapePicker();
         }}
-        onClose={() => setShapeAnchor(null)}
+        onClose={closeShapePicker}
       />
     </div>
   );
