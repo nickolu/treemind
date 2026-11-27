@@ -10,7 +10,7 @@ interface InlineNodeEditorProps {
   initialText?: string;
   /**
    * While true, losing focus doesn't save or discard (e.g. a popover opened
-   * from the node). Cleared when the editor regains focus.
+   * from the node). The owner clears it when the popover closes.
    */
   blurGuard?: MutableRefObject<boolean>;
   /** Kept in sync with the text, so a remounted editor can pick it up. */
@@ -107,9 +107,6 @@ export function InlineNodeEditor({
       onKeyDown={onKeyDown}
       onInput={(event) => {
         if (draftRef) draftRef.current = event.currentTarget.innerText;
-      }}
-      onFocus={() => {
-        if (blurGuard) blurGuard.current = false;
       }}
       onBlur={() => {
         if (!blurGuard?.current) finish(true);

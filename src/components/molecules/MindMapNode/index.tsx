@@ -119,6 +119,7 @@ function MindMapNodeView({
   // Text typed before picking a shape, carried over if the editor remounts.
   const draftRef = useRef('');
   const blurGuard = useRef(false);
+  const nodeRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<string>();
   if (!data.isEditing && draft !== undefined) {
     // Editing ended: don't leak the draft into the next edit session.
@@ -133,6 +134,20 @@ function MindMapNodeView({
   // Classes and containers have their own look; otherwise the shape applies.
   const shape = !uml && !data.container ? data.shape : undefined;
   const figure = shape && FIGURE_SHAPES.has(shape);
+
+  // The picker holds focus while open, so the editor's blur guard stays set
+  // until it closes, then focus goes back to the editor.
+  const closeShapePicker = () => {
+    blurGuard.current = false;
+    setShapeAnchor(null);
+    // Deferred: picking a shape remounts the editor, and the popover restores
+    // focus as it closes. Look the editor up after both have happened.
+    requestAnimationFrame(() =>
+      nodeRef.current
+        ?.querySelector<HTMLElement>('.mm-node__editor')
+        ?.focus({preventScroll: true}),
+    );
+  };
 
   const className = [
     'mm-node',
@@ -173,6 +188,7 @@ function MindMapNodeView({
 
   return (
     <div
+      ref={nodeRef}
       className={className}
       style={{'--branch': data.color} as CSSProperties}
     >
@@ -247,7 +263,7 @@ function MindMapNodeView({
         <button
           type="button"
           tabIndex={-1}
-          className={`mm-collapse nodrag ${data.collapsed ? 'mm-collapse--collapsed' : ''}`}
+          className={`mm-collapse nodrag nopan ${data.collapsed ? 'mm-collapse--collapsed' : ''}`}
           aria-label={data.collapsed ? 'Expand branch' : 'Collapse branch'}
           title={`${data.collapsed ? 'Expand' : 'Collapse'} (${shortcutLabel('toggleCollapse')})`}
           onMouseDown={keepFocus}
@@ -267,7 +283,7 @@ function MindMapNodeView({
         position={Position.Top}
         offset={8}
       >
-        <div className="mm-toolbar nodrag">
+        <div className="mm-toolbar nodrag nopan">
           <ToolbarButton
             title={`Add child (${shortcutLabel('addChild')})`}
             onClick={() => actions.addChild(id)}
@@ -345,7 +361,7 @@ function MindMapNodeView({
         position={Position.Top}
         offset={8}
       >
-        <div className="mm-toolbar nodrag">
+        <div className="mm-toolbar nodrag nopan">
           <ToolbarButton
             title="Choose a shape…"
             onClick={(event) => {
@@ -365,9 +381,9 @@ function MindMapNodeView({
           // Changing shape remounts the editor; keep what was typed.
           if (isFresh && draftRef.current) setDraft(draftRef.current);
           actions.setShape(id, choice);
-          setShapeAnchor(null);
+          closeShapePicker();
         }}
-        onClose={() => setShapeAnchor(null)}
+        onClose={closeShapePicker}
       />
     </div>
   );
